@@ -1,0 +1,9 @@
+This extension contains the following third-party software.
+
+@breezystack/lamejs 1.2.7
+  MP3 encoder in pure JavaScript, a port of the LAME encoder.
+  Licence: GNU Lesser General Public License, version 3 (LGPL-3.0).
+  Licence texts: licenses/LGPL-3.0.txt and licenses/GPL-3.0.txt
+  Source:  https://github.com/shijinyu/lamejs
+  LAME:    https://lame.sourceforge.io
+  The library is not modified.

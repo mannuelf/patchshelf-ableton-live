@@ -1,0 +1,19 @@
+# Ableton's Extensions SDK: your own copy, never committed
+sdk/*
+!sdk/.gitkeep
+
+node_modules/
+dist/
+send/build/
+send/release/
+*.ablx
+*.tgz
+*-source.zip
+
+# keys and local settings
+.env
+.env.*
+*.pem
+*.key
+connection.json
+.DS_Store

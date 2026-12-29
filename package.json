@@ -1,0 +1,30 @@
+{
+  "name": "patchshelf-audio-test",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/extension.js",
+  "engines": {
+    "node": ">=24.14.1"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "build": "tsc --noEmit && tsx build.ts --production",
+    "build:dev": "tsc --noEmit && tsx build.ts",
+    "start": "npm run build:dev && ableton-extensions-cli run",
+    "package": "npm run build && ableton-extensions-cli package -i THIRD_PARTY_NOTICES.txt -i licenses"
+  },
+  "dependencies": {
+    "@ableton-extensions/sdk": "file:./sdk/ableton-extensions-sdk-1.0.0-beta.2.tgz",
+    "@breezystack/lamejs": "1.2.7",
+    "uqr": "0.1.2"
+  },
+  "devDependencies": {
+    "@ableton-extensions/cli": "file:./sdk/ableton-extensions-cli-1.0.0-beta.2.tgz",
+    "@types/node": "^24.1.0",
+    "esbuild": "0.28.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,27 @@
+PATCH SHELF for Ableton Live: how to build it from this source
+
+You need:
+- Node.js 24.14.1 or later.
+- Your own copy of Ableton's Extensions SDK 1.0.0-beta.2. It is not in this
+  archive, because Ableton's licence does not let us pass it on. Get it from
+  Ableton.
+
+The archive has a lockfile, package-lock.json. It fixes the versions and
+checksums of the public npm packages. It does not list the two SDK packages:
+npm adds them from your copy. So use "npm install", not "npm ci".
+
+"npm test", in the top folder and in send/, runs the tests of this archive.
+They do not need the SDK. The MP3 tests need macOS.
+
+Steps:
+1. Copy these two files from your SDK download into the sdk/ folder:
+   ableton-extensions-sdk-1.0.0-beta.2.tgz
+   ableton-extensions-cli-1.0.0-beta.2.tgz
+2. In the top folder, run: npm install
+3. In the send/ folder, run: npm run package
+
+The result is send/PATCH-SHELF-<version>.ablx.
+
+To use your own build of the MP3 library (@breezystack/lamejs, LGPL-3.0),
+replace node_modules/@breezystack/lamejs/dist/lamejs.js before step 3, or
+replace dist/lamejs.mjs inside the .ablx file (it is a ZIP file).

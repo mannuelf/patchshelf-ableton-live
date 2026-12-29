@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="__POLICY__">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Send to PATCH SHELF</title>
+<script nonce="__NONCE__">
+__CLOSE_WINDOW__
+</script>
+<style nonce="__NONCE__">
+__STYLE__
+#code{font:700 38px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;user-select:all;-webkit-user-select:all}
+#code:empty{display:none}
+#form{overflow:hidden}
+#found{flex:1;min-height:90px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:3px;margin:-3px}
+#found button{flex:none;padding:6px}
+#found button[aria-pressed=true]{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+.account{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+.account span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-height:600px){#connect{gap:8px}#connect .qr{width:156px;height:156px}}
+</style>
+</head>
+<body>
+<header>
+  <img id="logo" alt="">
+  <h1>Send to PATCH SHELF</h1>
+  <span id="local" class="badge" hidden>Local test</span>
+</header>
+<main id="loading"><p class="muted" role="status">One moment…</p></main>
+<main id="connect" class="center" hidden>
+  <p id="notice" class="muted" role="status"></p>
+  <h2 id="what">Open the page below, sign in and type this code.</h2>
+  <p id="code" aria-label="Your code"></p>
+  <button id="browser" class="main" type="button" hidden></button>
+  <div id="qr" class="qr" role="img" aria-label="QR code of the connect page" hidden></div>
+  <p id="hint" class="muted" hidden>Or scan this with your phone to open the same page. Then type the code there.</p>
+  <p id="status" class="muted" role="status"></p>
+  <button id="again" type="button" hidden>New code</button>
+</main>
+<main id="form" hidden>
+  <div class="account muted"><span id="account"></span><button id="disconnect" class="link" type="button">Disconnect</button></div>
+  <label>Name of the new patch<input id="title" maxlength="80" autocomplete="off"></label>
+  <label>Synth<input id="words" type="search" placeholder="Type a name, for example Crave" autocomplete="off" maxlength="80"></label>
+  <p id="heading" class="muted"></p>
+  <div id="found" role="group" aria-label="Synths"></div>
+  <p id="note" class="muted" role="status"></p>
+</main>
+<div id="problem" role="alert" hidden><p id="sentence"></p><button id="retry" type="button">Try again</button></div>
+<footer>
+  <span id="version" class="version"></span>
+  <button id="cancel" type="button">Cancel</button>
+  <button id="send" class="main" type="button" hidden disabled>Send</button>
+</footer>
+<script nonce="__NONCE__">
+const data = __DATA__;
+const $ = (id) => document.getElementById(id);
+async function ask(name, body = {}) {
+  const reply = await fetch(name, { method: "POST", body: JSON.stringify(body) });
+  const answer = await reply.json();
+  if (!reply.ok) throw new Error(answer.error);
+  return answer;
+}
+
+let wake = () => {};
+const wait = (seconds) =>
+  new Promise((done) => {
+    const timer = setTimeout(done, seconds * 1000);
+    wake = () => { clearTimeout(timer); done(); };
+  });
+
+let again = null;
+let retryTimer;
+let pauseBeforeRetry = 2;
+function problem(note, step, after) {
+  clearTimeout(retryTimer);
+  again = step;
+  $("sentence").textContent = note;
+  $("problem").hidden = false;
+  if (after === 0) return;
+  retryTimer = setTimeout(tryAgain, (after ?? pauseBeforeRetry) * 1000);
+  pauseBeforeRetry = Math.min(pauseBeforeRetry * 2, 10);
+}
+
+function solved() {
+  clearTimeout(retryTimer);
+  again = null;
+  pauseBeforeRetry = 2;
+  $("problem").hidden = true;
+}
+
+async function tryAgain() {
+  clearTimeout(retryTimer);
+  $("retry").disabled = true;
+  try {
+    await again?.();
+  } finally {
+    $("retry").disabled = false;
+  }
+}
+
+function view(id) {
+  for (const main of document.querySelectorAll("main")) main.hidden = main.id !== id;
+  $("send").hidden = id !== "form";
+}
+
+let attempt = 0;
+async function connect(notice) {
+  const mine = ++attempt;
+  solved();
+  view("connect");
+  $("notice").textContent = notice;
+  $("code").textContent = "";
+  $("status").textContent = "Getting a code…";
+  for (const id of ["what", "browser", "qr", "hint", "again"]) $(id).hidden = true;
+  await requestCode(mine, notice);
+}
+
+async function requestCode(mine, notice) {
+  const code = await ask("code");
+  if (mine !== attempt) return;
+  if (!code.code) {
+    $("status").textContent = "";
+    return problem(code.note, () => requestCode(mine, notice), code.wait);
+  }
+  solved();
+  $("code").textContent = code.code;
+  $("browser").textContent = "Open " + code.address;
+  $("qr").innerHTML = code.qr;
+  for (const id of ["what", "browser", "qr", "hint"]) $(id).hidden = false;
+  $("status").textContent = "Waiting for your approval…";
+  $("browser").focus();
+  waitForApproval(mine, code);
+}
+
+async function waitForApproval(mine, code) {
+  const end = Date.now() + code.expiresIn * 1000;
+  let pause = code.interval;
+  while (Date.now() < end) {
+    await wait(pause);
+    if (mine !== attempt) return;
+    const { state, note, wait: retry } = await ask("poll");
+    if (mine !== attempt) return;
+    if (state === "trouble") problem(note, () => wake(), 0);
+    else solved();
+    if (state === "connected") return data.mode === "connect" ? closeWindow("connected") : begin();
+    if (state === "denied") return ended("The connection was refused.");
+    if (state === "expired") break;
+    pause = state === "trouble" ? Math.max(retry ?? 0, code.interval * 2) : code.interval;
+    $("status").textContent = state === "trouble" ? "" : "Waiting for your approval…";
+  }
+  solved();
+  ended("This code is too old.");
+}
+
+function ended(text) {
+  for (const id of ["what", "browser", "qr", "hint"]) $(id).hidden = true;
+  $("code").textContent = "";
+  $("status").textContent = text;
+  $("again").hidden = false;
+  $("again").focus();
+}
+
+let recent = [];
+let chosen = null;
+let picked = false;
+let before = null;
+let latest = 0;
+let timer;
+let shown = false;
+let refused = false;
+const words = () => $("words").value.trim();
+const refresh = () => { $("send").disabled = refused || !chosen || !$("title").value.trim(); };
+
+function picture(address) {
+  const image = document.createElement("img");
+  image.alt = "";
+  image.addEventListener("error", () => image.remove());
+  image.src = address;
+  return image;
+}
+
+function row(synth) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "synth";
+  button.dataset.path = synth.path;
+  button.setAttribute("aria-pressed", String(chosen?.path === synth.path));
+  const box = document.createElement("span");
+  box.className = "picture";
+  if (synth.thumb) box.append(picture(synth.thumb));
+  button.append(box, synth.name);
+  button.addEventListener("click", () => {
+    chosen = synth;
+    picked = true;
+    for (const other of $("found").children) other.setAttribute("aria-pressed", String(other === button));
+    refresh();
+  });
+  return button;
+}
+
+function show(synths, heading) {
+  const focused = document.activeElement?.dataset?.path;
+  $("heading").textContent = synths.length ? heading : "";
+  $("found").replaceChildren(...synths.map(row));
+  $("found").scrollTop = 0;
+  if (focused) $("found").querySelector(`[data-path="${CSS.escape(focused)}"]`)?.focus();
+}
+
+function showRecent() {
+  const listed = chosen && !recent.some((synth) => synth.path === chosen.path) ? [chosen, ...recent] : recent;
+  show(listed, "Recent synths");
+  $("note").textContent = listed.length ? "" : "Type the name of your synth to find it.";
+}
+
+function typed() {
+  if (refused) return;
+  clearTimeout(timer);
+  latest++;
+  solved();
+  picked = false;
+  if (words().length < 2) {
+    chosen = chosen ?? before;
+    showRecent();
+    return refresh();
+  }
+  before = chosen ?? before;
+  chosen = null;
+  refresh();
+  $("found").replaceChildren();
+  $("heading").textContent = "";
+  $("note").textContent = "Searching…";
+  timer = setTimeout(search, 300);
+}
+
+function revoked(note) {
+  clearTimeout(timer);
+  latest++;
+  refused = true;
+  chosen = chosen ?? before;
+  showRecent();
+  refresh();
+  problem(note, () => connect(""), 0);
+}
+
+async function search() {
+  const mine = ++latest;
+  const answer = await ask("synths", { words: words() });
+  if (mine !== latest) return;
+  if (answer.connect) return revoked(answer.note);
+  if (answer.note) {
+    chosen = chosen ?? before;
+    showRecent();
+    refresh();
+    return problem(answer.note, search, answer.wait);
+  }
+  solved();
+  const synths = answer.synths ?? [];
+  if (!picked) chosen = null;
+  const kept = chosen && !synths.some((synth) => synth.path === chosen.path) ? [chosen] : [];
+  show([...kept, ...synths], "Found");
+  refresh();
+  $("note").textContent = synths.length ? "" : "No synth found with that name.";
+}
+
+async function load() {
+  const account = await ask("account");
+  if (account.connect) return revoked(account.note);
+  if (words().length >= 2) return;
+  if (account.note) return problem(account.note, load, account.wait);
+  $("account").textContent = "Signed in as " + account.name;
+  const fresh = await ask("synths", { words: "" });
+  if (fresh.connect) return revoked(fresh.note);
+  if (words().length >= 2) return;
+  if (fresh.note) return problem(fresh.note, load, fresh.wait);
+  solved();
+  if (!fresh.synths?.length) return;
+  recent = fresh.synths;
+  chosen = recent.find((synth) => synth.path === chosen?.path) ?? chosen;
+  showRecent();
+  refresh();
+}
+
+async function begin() {
+  attempt++;
+  solved();
+  refused = false;
+  const state = await ask("state");
+  if (state.step === "connect" || data.mode === "connect") return connect(data.notice ?? "");
+  recent = state.recent;
+  chosen = chosen ?? recent[0] ?? null;
+  view("form");
+  $("account").textContent = "Signed in as " + state.name;
+  if (!shown) $("title").value = data.title;
+  if (words().length >= 2) {
+    refresh();
+    search();
+  } else {
+    showRecent();
+    refresh();
+  }
+  if (!shown) $("title").select();
+  shown = true;
+  await load();
+}
+
+async function submit() {
+  if ($("send").disabled) return;
+  $("send").disabled = true;
+  try {
+    const { note } = await ask("send", { title: $("title").value, synth: chosen.path });
+    if (!note) return closeWindow("send");
+    $("note").textContent = note;
+    refresh();
+  } catch (error) {
+    $("note").textContent = error.message;
+    refresh();
+  }
+}
+
+$("logo").src = data.logo;
+$("local").hidden = !data.localTest;
+$("version").textContent = data.version;
+$("retry").addEventListener("click", tryAgain);
+$("title").addEventListener("input", refresh);
+$("title").addEventListener("keydown", (event) => { if (event.key === "Enter") submit(); });
+$("words").addEventListener("input", typed);
+$("words").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  $("found").querySelector("button")?.focus();
+});
+$("send").addEventListener("click", submit);
+$("cancel").addEventListener("click", () => closeWindow("cancel"));
+$("browser").addEventListener("click", () =>
+  ask("browser").catch(() => { $("status").textContent = "The browser did not open. Scan the code or type the address."; }),
+);
+$("again").addEventListener("click", () => connect(""));
+$("disconnect").addEventListener("click", async () => {
+  const { note } = await ask("disconnect");
+  data.notice = "";
+  recent = [];
+  chosen = null;
+  before = null;
+  shown = false;
+  $("words").value = "";
+  connect(note ?? "This computer is disconnected.");
+});
+begin();
+</script>
+</body>
+</html>

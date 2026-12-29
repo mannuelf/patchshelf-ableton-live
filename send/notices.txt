@@ -1,0 +1,14 @@
+
+  In PATCH SHELF for Ableton Live the library is the separate file
+  dist/lamejs.mjs. It is a byte-for-byte copy of dist/lamejs.js from the npm
+  package. You can replace it with your own build of the library that exports
+  Mp3Encoder. The extension loads it when it starts.
+
+
+uqr 0.1.2
+  QR code generator.
+  Licence: MIT. Licence text: licenses/uqr-MIT.txt
+  Source:  https://github.com/unjs/uqr
+
+Ableton and Live are trademarks of Ableton AG. PATCH SHELF for Ableton Live is
+not made or endorsed by Ableton.
