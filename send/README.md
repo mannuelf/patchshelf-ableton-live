@@ -1,10 +1,10 @@
 # PATCH SHELF for Ableton Live
 
-Right-click a clip and click **PATCH SHELF > Send clip…**. The extension makes an MP3 of the sound and creates a new, private patch on your PATCH SHELF profile with that sound. Then it shows a QR code. Scan it with your phone to copy the knob positions beside the synth.
+Right-click a clip and click **PATCH SHELF > Send clip…**. The extension makes an MP3 of the sound and creates a new, private patch on your PATCH SHELF profile with that sound. Then it shows a QR code. Scan it with your phone to copy the knob positions beside the synth. You can also add the sound to a patch that you already have.
 
 The menu entry is on audio clips (Session and Arrangement) and on a time selection on one audio track in the Arrangement.
 
-Version 1.1.2. PATCH SHELF for Ableton Live is not made or endorsed by Ableton. Ableton and Live are trademarks of Ableton AG.
+Version 1.2.0. PATCH SHELF for Ableton Live is not made or endorsed by Ableton. Ableton and Live are trademarks of Ableton AG.
 
 ## Requirements
 
@@ -16,16 +16,16 @@ Version 1.1.2. PATCH SHELF for Ableton Live is not made or endorsed by Ableton. 
 
 | File | Name in Live | Site |
 | --- | --- | --- |
-| `PATCH-SHELF-1.1.2.ablx` | PATCH SHELF | https://patchshelf.com |
-| `PATCH-SHELF-LOCAL-TEST-1.1.2.ablx` | PATCH SHELF LOCAL TEST | http://localhost:3074 |
+| `PATCH-SHELF-1.2.0.ablx` | PATCH SHELF | https://patchshelf.com |
+| `PATCH-SHELF-LOCAL-TEST-1.2.0.ablx` | PATCH SHELF LOCAL TEST | http://localhost:3086 |
 
 The two packages have separate storage folders, so each one has its own connection.
 
-The LOCAL TEST package is only for development. Its windows show **Local test**. It needs the local site to run on port 3074 on the same computer. Its QR codes point to `localhost`, so a phone cannot open them. If you installed it to try it, remove it.
+The LOCAL TEST package is only for development. Its windows show **Local test**. It needs the local site to run on port 3086 on the same computer. Its QR codes point to `localhost`, so a phone cannot open them. If you installed it to try it, remove it.
 
 ## Install
 
-1. Download `PATCH-SHELF-1.1.2.ablx` from https://patchshelf.com/ableton.
+1. Download `PATCH-SHELF-1.2.0.ablx` from https://patchshelf.com/ableton.
 2. In Live, open Settings, then Extensions. Turn off Developer Mode.
 3. Drop the `.ablx` file on the Extensions page.
 
@@ -55,8 +55,18 @@ Each time:
 
 1. Check the name of the new patch.
 2. Choose the synth. The last synth that you used is already chosen.
-3. Click **Send**. Live shows its progress window. You can cancel there.
-4. Save the knobs before you touch the synth.
+3. Click **Next**.
+4. Click **+ New patch**, or choose one of your patches of that synth and click **Add sound**. When you have no patch of that synth, this step does not show.
+5. Live shows its progress window. You can cancel there.
+6. For a new patch, save the knobs before you touch the synth.
+
+## Add the sound to a patch that you have
+
+The list shows your patches of the synth: first those without a sound, then the newest first. When the name of the clip matches the title of a patch (one or two typing errors are allowed), that patch is first. Nothing is chosen for you. When there are more than 8 patches, a field filters the list.
+
+When the patch has a sound, the window asks before it replaces the sound. The old sound is deleted. When the patch is public, everybody can hear the new sound. Only the sound changes: the settings, the title, the notes and the visibility stay.
+
+A connection from version 1.1.2 or earlier can only make new patches. The window then offers **Connect again**. **+ New patch** works without it.
 
 Live is blocked while a window of the extension is open. Each window has a **Cancel** or **Close** button, and the Escape key closes it.
 
@@ -93,7 +103,7 @@ If Live cannot delete the track, a window tells you. Delete the track "PATCH SHE
 - A sound must be 10 to 120 seconds long. A shorter loop repeats until it is long enough. A longer sound is cut at 120 seconds. Of a longer clip or selection, only the start is rendered. If the tempo changes inside it, the result can be shorter than 120 seconds.
 - The new patch is private and its settings are not filled in.
 - The limits of your plan apply: number of patches, private patches, audio clips and storage.
-- The extension only makes new patches. It cannot add a sound to an existing patch.
+- The extension adds a sound to synth patches only, not to rack patches.
 
 ## What the extension keeps on your computer
 
@@ -110,7 +120,7 @@ It contains:
 
 The extension shows its windows from a small server that listens only on this computer, on a random address, while a window is open. The key is never sent to a window.
 
-The extension connects only to https://patchshelf.com. With each request it sends its version and the operating system, for example `PATCH-SHELF-Live/1.1.2 (win32)`. The window loads the small synth pictures from the same site.
+The extension connects only to https://patchshelf.com. With each request it sends its version and the operating system, for example `PATCH-SHELF-Live/1.2.0 (win32)`. The window loads the small synth pictures from the same site.
 
 ## Development
 
@@ -119,9 +129,9 @@ In the root of the repository run `npm install`. Then, in `send/`:
 ```
 npm test               # tests with a fake site
 npm run typecheck
-npm run package        # PATCH-SHELF-1.1.2.ablx
-npm run package:local  # PATCH-SHELF-LOCAL-TEST-1.1.2.ablx
-npm run source         # PATCH-SHELF-1.1.2-source.zip
+npm run package        # PATCH-SHELF-1.2.0.ablx
+npm run package:local  # PATCH-SHELF-LOCAL-TEST-1.2.0.ablx
+npm run source         # PATCH-SHELF-1.2.0-source.zip
 ```
 
 `npm run source` stops if the archive would contain a file of Ableton's SDK, a secret or a path of this computer. [BUILD.txt](BUILD.txt) says how to build from the archive.
@@ -137,7 +147,7 @@ What we do for this licence:
 - The library is its own file in the package, `dist/lamejs.mjs`, not minified. It is not part of our bundle, and the extension loads it when it starts.
 - You can replace it. A `.ablx` file is a ZIP file: replace `dist/lamejs.mjs`, make the ZIP file again and drop it on the Extensions page.
 - The package has a notice and the texts of the LGPL and GPL.
-- We publish our source and build files at https://patchshelf.com/ableton/PATCH-SHELF-1.1.2-source.zip. Ableton's SDK is not in it.
+- We publish our source and build files at https://patchshelf.com/ableton/PATCH-SHELF-1.2.0-source.zip. Ableton's SDK is not in it.
 - We do not forbid anyone to change the library or to study the extension to find faults in such a change.
 
 The QR codes are made with [`uqr`](https://github.com/unjs/uqr) 0.1.2 (MIT).

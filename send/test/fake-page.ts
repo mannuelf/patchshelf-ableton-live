@@ -43,6 +43,16 @@ export const send =
     return "send";
   };
 
+export const addTo =
+  (patch: string, replace = false, synth = "/new/behringer/crave"): Visit =>
+  async ({ data, ask }) => {
+    await ask("state");
+    await ask("synths", { words: synth.split("/").at(-1) });
+    await ask("patches", { synth });
+    await ask("send", { title: data.title, synth, patch, replace });
+    return "send";
+  };
+
 export const approve =
   (site: { connect: string }): Visit =>
   async ({ data, ask }) => {

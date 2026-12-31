@@ -13,10 +13,16 @@ __CLOSE_WINDOW__
 __STYLE__
 #code{font:700 38px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;user-select:all;-webkit-user-select:all}
 #code:empty{display:none}
-#form{overflow:hidden}
-#found{flex:1;min-height:90px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:3px;margin:-3px}
-#found button{flex:none;padding:6px}
-#found button[aria-pressed=true]{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+#form,#pick{overflow:hidden}
+#found,#patches{flex:1;min-height:90px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:3px;margin:-3px}
+#found button,#patches button{flex:none;padding:6px}
+#found button[aria-pressed=true],#patches button[aria-pressed=true]{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+#own{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+#own h2{font-size:14px}
+#patches button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 10px;text-align:left;overflow-wrap:anywhere}
+#fresh{flex:none;text-align:left;overflow-wrap:anywhere}
+#question{overflow-wrap:anywhere;align-self:stretch}
+#reconnect{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .account{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
 .account span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-height:600px){#connect{gap:8px}#connect .qr{width:156px;height:156px}}
@@ -39,6 +45,24 @@ __STYLE__
   <p id="status" class="muted" role="status"></p>
   <button id="again" type="button" hidden>New code</button>
 </main>
+<main id="pick" hidden>
+  <button id="fresh" type="button"></button>
+  <div id="own" hidden>
+    <h2 id="own-heading">Or add the sound to one of your patches</h2>
+    <input id="filter" type="search" aria-label="Filter your patches" placeholder="Filter your patches" autocomplete="off" hidden>
+    <div id="patches" role="group" aria-labelledby="own-heading"></div>
+    <p id="none" class="muted" role="status"></p>
+  </div>
+  <div id="reconnect" hidden><p>Connect again to use your own patches.</p><button id="connect-again" type="button">Connect again</button></div>
+  <p id="public" class="muted" role="status"></p>
+  <p id="pick-note" class="muted" role="status"></p>
+</main>
+<main id="replace" class="center" hidden>
+  <h2 id="question" tabindex="-1"></h2>
+  <p id="old"></p>
+  <p id="replace-public" class="muted" hidden></p>
+  <p id="replace-note" class="muted" role="status"></p>
+</main>
 <main id="form" hidden>
   <div class="account muted"><span id="account"></span><button id="disconnect" class="link" type="button">Disconnect</button></div>
   <label>Name of the new patch<input id="title" maxlength="80" autocomplete="off"></label>
@@ -50,8 +74,9 @@ __STYLE__
 <div id="problem" role="alert" hidden><p id="sentence"></p><button id="retry" type="button">Try again</button></div>
 <footer>
   <span id="version" class="version"></span>
+  <button id="back" type="button" hidden>Back</button>
   <button id="cancel" type="button">Cancel</button>
-  <button id="send" class="main" type="button" hidden disabled>Send</button>
+  <button id="send" class="main" type="button" hidden disabled>Next</button>
 </footer>
 <script nonce="__NONCE__">
 const data = __DATA__;
@@ -100,9 +125,15 @@ async function tryAgain() {
   }
 }
 
+let shownView = "loading";
+let reconnecting = false;
+const LABELS = { form: "Next", pick: "Add sound", replace: "Replace the sound" };
 function view(id) {
+  shownView = id;
   for (const main of document.querySelectorAll("main")) main.hidden = main.id !== id;
-  $("send").hidden = id !== "form";
+  $("send").hidden = !LABELS[id];
+  if (LABELS[id]) $("send").textContent = LABELS[id];
+  $("back").hidden = !(id === "pick" || id === "replace" || (id === "connect" && reconnecting));
 }
 
 let attempt = 0;
@@ -144,7 +175,7 @@ async function waitForApproval(mine, code) {
     if (mine !== attempt) return;
     if (state === "trouble") problem(note, () => wake(), 0);
     else solved();
-    if (state === "connected") return data.mode === "connect" ? closeWindow("connected") : begin();
+    if (state === "connected") return data.mode === "connect" ? closeWindow("connected") : reconnecting ? backToPatches() : begin();
     if (state === "denied") return ended("The connection was refused.");
     if (state === "expired") break;
     pause = state === "trouble" ? Math.max(retry ?? 0, code.interval * 2) : code.interval;
@@ -171,7 +202,13 @@ let timer;
 let shown = false;
 let refused = false;
 const words = () => $("words").value.trim();
-const refresh = () => { $("send").disabled = refused || !chosen || !$("title").value.trim(); };
+let patches = [];
+let target = null;
+let asked = 0;
+const refresh = () => {
+  $("send").disabled =
+    shownView === "pick" ? !target : shownView === "replace" ? false : refused || !chosen || !$("title").value.trim();
+};
 
 function picture(address) {
   const image = document.createElement("img");
@@ -303,20 +340,154 @@ async function begin() {
   if (!shown) $("title").select();
   shown = true;
   await load();
+  if (data.askAgain && chosen) await next();
 }
 
-async function submit() {
-  if ($("send").disabled) return;
+const clock = (seconds) => Math.floor(Math.round(seconds) / 60) + ":" + String(Math.round(seconds) % 60).padStart(2, "0");
+const plain = (text) => text.toLowerCase().replace(/\s+/g, "");
+const NOTES = { form: "note", pick: "pick-note", replace: "replace-note" };
+
+function patchRow(patch) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.id = patch.id;
+  button.setAttribute("aria-pressed", String(target?.id === patch.id));
+  const title = Object.assign(document.createElement("span"), { textContent: patch.title });
+  const sound = patch.seconds === null ? "no sound yet" : "has a sound, " + clock(patch.seconds);
+  const seen = patch.visibility === "private" ? "" : ", " + patch.visibility;
+  const state = Object.assign(document.createElement("span"), { className: "muted", textContent: sound + seen });
+  button.append(title, state);
+  button.addEventListener("click", () => choosePatch(patch));
+  return button;
+}
+
+function choosePatch(patch) {
+  target = patch;
+  for (const other of $("patches").children) other.setAttribute("aria-pressed", String(other.dataset.id === patch?.id));
+  $("public").textContent = patch?.warning ?? "";
+  refresh();
+}
+
+function listPatches() {
+  const wanted = plain($("filter").value);
+  const listed = patches.filter((patch) => plain(patch.title).includes(wanted));
+  if (target && !listed.includes(target)) choosePatch(null);
+  $("patches").replaceChildren(...listed.map(patchRow));
+  $("patches").scrollTop = 0;
+  $("none").textContent = listed.length ? "" : "No patch has that name.";
+}
+
+function showPick({ found = [], reconnect = false }) {
+  patches = found;
+  target = null;
+  view("pick");
+  $("send").hidden = !found.length;
+  $("fresh").textContent = "+ New patch: " + $("title").value.trim();
+  $("own").hidden = !found.length;
+  $("reconnect").hidden = !reconnect;
+  $("filter").hidden = found.length <= 8;
+  $("filter").value = "";
+  $("public").textContent = "";
+  $("pick-note").textContent = "";
+  listPatches();
+  choosePatch(null);
+  $("fresh").focus();
+}
+
+async function next() {
+  const mine = ++asked;
+  const synth = chosen.path;
+  solved();
   $("send").disabled = true;
-  try {
-    const { note } = await ask("send", { title: $("title").value, synth: chosen.path });
-    if (!note) return closeWindow("send");
-    $("note").textContent = note;
-    refresh();
-  } catch (error) {
-    $("note").textContent = error.message;
-    refresh();
+  $("note").textContent = "Looking for your patches…";
+  const answer = await ask("patches", { synth });
+  if (mine !== asked || chosen?.path !== synth) return;
+  $("note").textContent = "";
+  if (answer.connect) {
+    view("form");
+    return revoked(answer.note);
   }
+  if (answer.reconnect) return showPick({ reconnect: true });
+  if (answer.note) {
+    showPick({});
+    return problem(answer.note, () => { view("form"); return next(); }, answer.wait);
+  }
+  if (!answer.patches.length) return deliver({});
+  showPick({ found: answer.patches });
+  const again = patches.find((patch) => patch.id === data.askAgain);
+  data.askAgain = undefined;
+  if (!again) return;
+  choosePatch(again);
+  if (again.seconds !== null) askReplace();
+}
+
+async function deliver(extra) {
+  solved();
+  const at = $(NOTES[shownView]);
+  $("send").disabled = true;
+  $("fresh").disabled = true;
+  try {
+    const { note } = await ask("send", { title: $("title").value, synth: chosen.path, ...extra });
+    if (!note) return closeWindow("send");
+    at.textContent = note;
+  } catch (error) {
+    at.textContent = error.message;
+  }
+  $("fresh").disabled = false;
+  refresh();
+}
+
+function askReplace() {
+  view("replace");
+  $("question").textContent = "Replace the sound of " + target.title + "?";
+  $("old").textContent = "It has a sound of " + clock(target.seconds) + ". That sound is deleted.";
+  $("replace-public").textContent = target.replaceWarning;
+  $("replace-public").hidden = !$("replace-public").textContent;
+  $("replace-note").textContent = "";
+  refresh();
+  $("question").focus();
+}
+
+function submit() {
+  if ($("send").disabled) return;
+  if (shownView === "form") return next();
+  if (shownView === "replace") return deliver({ patch: target.id, replace: true });
+  if (target.seconds !== null) return askReplace();
+  return deliver({ patch: target.id });
+}
+
+function backToForm() {
+  asked++;
+  solved();
+  view("form");
+  showRecent();
+  refresh();
+  $("title").focus();
+}
+
+function backToPatches() {
+  reconnecting = false;
+  attempt++;
+  wake();
+  view("form");
+  refresh();
+  return next();
+}
+
+function back() {
+  if (shownView === "replace") {
+    view("pick");
+    refresh();
+    return $("patches").querySelector("[aria-pressed=true]")?.focus();
+  }
+  if (shownView === "connect") {
+    reconnecting = false;
+    attempt++;
+    wake();
+    solved();
+    return showPick({ reconnect: true });
+  }
+  backToForm();
 }
 
 $("logo").src = data.logo;
@@ -332,6 +503,10 @@ $("words").addEventListener("keydown", (event) => {
   $("found").querySelector("button")?.focus();
 });
 $("send").addEventListener("click", submit);
+$("back").addEventListener("click", back);
+$("fresh").addEventListener("click", () => deliver({}));
+$("filter").addEventListener("input", listPatches);
+$("connect-again").addEventListener("click", () => { reconnecting = true; connect("Connect again to use your own patches."); });
 $("cancel").addEventListener("click", () => closeWindow("cancel"));
 $("browser").addEventListener("click", () =>
   ask("browser").catch(() => { $("status").textContent = "The browser did not open. Scan the code or type the address."; }),
