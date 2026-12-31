@@ -35,8 +35,8 @@ export function startApp(activation: ActivationContext, config: Config) {
 
   const connect = async (windows: Windows, notice: string) => (await mainWindow(windows, { mode: "connect", notice })) === "connected";
 
-  const choose = async (windows: Windows, title: string, clipName: string) => {
-    const chosen = await mainWindow(windows, { mode: "send", title, clipName });
+  const choose = async (windows: Windows, title: string, clipName: string, askAgain?: string) => {
+    const chosen = await mainWindow(windows, { mode: "send", title, clipName, askAgain });
     return chosen === "connected" ? undefined : chosen;
   };
 
@@ -65,7 +65,7 @@ export function startApp(activation: ActivationContext, config: Config) {
         };
         const { title, synth, target } = choice!;
         const answer = target
-          ? await site.addSound(connection.token, target.id, sound, target.replace, signal, onSent)
+          ? await site.addSound(connection.token, target.id, sound, target.replaces, signal, onSent)
           : await site.upload(connection.token, { ...sound, title, synth: synth.path }, signal, onSent);
         await updates;
         return answer;
@@ -113,7 +113,7 @@ export function startApp(activation: ActivationContext, config: Config) {
       }
       if (CHOOSE_AGAIN.has(code)) {
         if (code === "SYNTH_UNKNOWN") await windows.store.drop(choice.synth.path);
-        choice = await choose(windows, choice.title, clipName);
+        choice = await choose(windows, choice.title, clipName, code === "HAS_CLIP" ? choice.target?.id : undefined);
         if (!choice) return;
       }
     }

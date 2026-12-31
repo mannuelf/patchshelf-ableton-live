@@ -224,7 +224,7 @@ export function siteClient(site: string, userAgent: string, limits = LIMITS) {
       return answer.patches.flatMap((entry) => {
         const { id, title, visibility, clip_seconds } = (entry ?? {}) as Record<string, unknown>;
         if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id) || typeof title !== "string") return [];
-        return [{ id, title, public: visibility === "public", seconds: typeof clip_seconds === "number" ? clip_seconds : null }];
+        return [{ id, title, visibility: String(visibility), seconds: typeof clip_seconds === "number" ? clip_seconds : null }];
       });
     },
     async upload(token: string, upload: Upload, signal: AbortSignal, onSent: (share: number) => void): Promise<Saved> {
@@ -233,8 +233,8 @@ export function siteClient(site: string, userAgent: string, limits = LIMITS) {
       if (typeof saved.id !== "string") throw new ApiError("BAD_ANSWER");
       return saved as Saved;
     },
-    async addSound(token: string, id: string, sound: Sound, replace: boolean, signal: AbortSignal, onSent: (share: number) => void) {
-      const form = multipart(sound, replace ? { replace: "true" } : {});
+    async addSound(token: string, id: string, sound: Sound, replaces: number | null, signal: AbortSignal, onSent: (share: number) => void) {
+      const form = multipart(sound, replaces === null ? {} : { replace: "true", expected_seconds: String(replaces) });
       const saved = await post(`/api/ableton/patches/${encodeURIComponent(id)}/clip`, token, form, signal, onSent);
       if (typeof saved.id !== "string") throw new ApiError("BAD_ANSWER");
       return saved as Pick<Saved, "id" | "url">;

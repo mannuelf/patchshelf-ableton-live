@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { orderPatches } from "../src/patches.ts";
 
-const patch = (title: string, seconds: number | null = null) => ({ id: title, title, public: false, seconds });
+const patch = (title: string, seconds: number | null = null) => ({ id: title, title, visibility: "private", seconds });
 const first = (clip: string, titles: string[]) => orderPatches(titles.map((title) => patch(title)), clip)[0]!.title;
 
 test("the title with one or two typing errors goes first", () => {

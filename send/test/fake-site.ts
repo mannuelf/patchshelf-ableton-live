@@ -51,6 +51,7 @@ export async function fakeSite() {
     oldTokens: new Set<string>(),
     sounds: [] as (Received & { id: string })[],
     asked: undefined as unknown,
+    beforeSound: () => {},
     replies: [] as PatchReply[],
     requests: [] as { method: string; url: string; headers: IncomingHttpHeaders }[],
     hanging: () => {},
@@ -112,6 +113,7 @@ export async function fakeSite() {
     }
     if (route === "GET /api/ableton/patches") return json(reply, 200, { patches: site.own });
     if (sound) {
+      site.beforeSound();
       site.sounds.push({ ...parts(raw, request.headers["content-type"]!), authorization, id: sound });
       const next = site.replies.shift();
       if (typeof next === "object") return json(reply, next.status, { error: next.error });

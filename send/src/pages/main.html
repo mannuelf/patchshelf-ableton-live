@@ -340,6 +340,7 @@ async function begin() {
   if (!shown) $("title").select();
   shown = true;
   await load();
+  if (data.askAgain && chosen) await next();
 }
 
 const clock = (seconds) => Math.floor(Math.round(seconds) / 60) + ":" + String(Math.round(seconds) % 60).padStart(2, "0");
@@ -353,7 +354,8 @@ function patchRow(patch) {
   button.setAttribute("aria-pressed", String(target?.id === patch.id));
   const title = Object.assign(document.createElement("span"), { textContent: patch.title });
   const sound = patch.seconds === null ? "no sound yet" : "has a sound, " + clock(patch.seconds);
-  const state = Object.assign(document.createElement("span"), { className: "muted", textContent: sound + (patch.public ? ", public" : "") });
+  const seen = patch.visibility === "private" ? "" : ", " + patch.visibility;
+  const state = Object.assign(document.createElement("span"), { className: "muted", textContent: sound + seen });
   button.append(title, state);
   button.addEventListener("click", () => choosePatch(patch));
   return button;
@@ -362,7 +364,7 @@ function patchRow(patch) {
 function choosePatch(patch) {
   target = patch;
   for (const other of $("patches").children) other.setAttribute("aria-pressed", String(other.dataset.id === patch?.id));
-  $("public").textContent = patch?.public ? "This patch is public. Everybody can hear the sound." : "";
+  $("public").textContent = patch?.warning ?? "";
   refresh();
 }
 
@@ -412,6 +414,11 @@ async function next() {
   }
   if (!answer.patches.length) return deliver({});
   showPick({ found: answer.patches });
+  const again = patches.find((patch) => patch.id === data.askAgain);
+  data.askAgain = undefined;
+  if (!again) return;
+  choosePatch(again);
+  if (again.seconds !== null) askReplace();
 }
 
 async function deliver(extra) {
@@ -434,8 +441,8 @@ function askReplace() {
   view("replace");
   $("question").textContent = "Replace the sound of " + target.title + "?";
   $("old").textContent = "It has a sound of " + clock(target.seconds) + ". That sound is deleted.";
-  $("replace-public").hidden = !target.public;
-  $("replace-public").textContent = "This patch is public. Everybody can hear the new sound.";
+  $("replace-public").textContent = target.replaceWarning;
+  $("replace-public").hidden = !$("replace-public").textContent;
   $("replace-note").textContent = "";
   refresh();
   $("question").focus();

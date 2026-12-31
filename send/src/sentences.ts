@@ -5,7 +5,7 @@ const SENTENCES: Record<string, string> = {
   BAD_REQUEST: "PATCH SHELF did not accept the request. Try again, or update the extension.",
   FORBIDDEN: "PATCH SHELF refused the request of this computer. Update the extension, then try again.",
   NOT_FOUND: "That patch is no longer on PATCH SHELF. Press Try again and choose another one.",
-  HAS_CLIP: "That patch has a sound now. Press Try again to decide about it.",
+  HAS_CLIP: "The sound of that patch has changed. Press Try again to decide about it.",
   RECONNECT_NEEDED: "This computer may not change your patches yet. Press Try again and connect again.",
   SYNTH_UNKNOWN: "PATCH SHELF does not know this synth. Press Try again and choose another synth.",
   NOT_CONNECTED: "PATCH SHELF no longer accepts this computer.",

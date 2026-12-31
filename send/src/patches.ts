@@ -1,8 +1,18 @@
 export interface OwnPatch {
   id: string;
   title: string;
-  public: boolean;
+  visibility: string;
   seconds: number | null;
+}
+
+export function warnings(visibility: string) {
+  if (visibility === "public") {
+    return { warning: "This patch is public. Everybody can hear the sound.", replaceWarning: "This patch is public. Everybody can hear the new sound." };
+  }
+  if (visibility === "unlisted") {
+    return { warning: "People with the link can hear the sound.", replaceWarning: "People with the link can hear the sound." };
+  }
+  return { warning: "", replaceWarning: "" };
 }
 
 const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");

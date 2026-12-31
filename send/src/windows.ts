@@ -4,7 +4,7 @@ import { closeWindowScript } from "../../shared/close-window.ts";
 import type { Desktop } from "../../shared/desktop.ts";
 import { inlineJson, serveLocalPage, type LocalPage } from "../../shared/local-page.ts";
 import { sentenceForCode } from "./sentences.ts";
-import { orderPatches, type OwnPatch } from "./patches.ts";
+import { orderPatches, warnings, type OwnPatch } from "./patches.ts";
 import { ApiError, type Code, type Site, type Synth } from "./site.ts";
 import type { Store } from "./store.ts";
 
@@ -18,7 +18,7 @@ export interface Pages {
 export interface Target {
   id: string;
   title: string;
-  replace: boolean;
+  replaces: number | null;
 }
 
 export interface Choice {
@@ -64,7 +64,7 @@ async function showPage({ pages, site, show, version, localAddress, desktop }: W
   }
 }
 
-type MainRequest = { mode: "send"; title: string; clipName: string } | { mode: "connect"; notice: string };
+type MainRequest = { mode: "send"; title: string; clipName: string; askAgain?: string } | { mode: "connect"; notice: string };
 
 export async function mainWindow(windows: Windows, request: MainRequest): Promise<Choice | "connected" | undefined> {
   const { site, store, desktop, localAddress } = windows;
@@ -170,7 +170,7 @@ export async function mainWindow(windows: Windows, request: MainRequest): Promis
         try {
           const patches = orderPatches(await site.patches(synth.path, token, signal), clipName);
           for (const patch of patches) listed.set(patch.id, patch);
-          return { patches };
+          return { patches: patches.map((patch) => ({ ...patch, ...warnings(patch.visibility) })) };
         } catch (error) {
           if (error instanceof ApiError && error.code === "RECONNECT_NEEDED") return { reconnect: true };
           throw error;
@@ -183,7 +183,7 @@ export async function mainWindow(windows: Windows, request: MainRequest): Promis
       if (!synth || !title) return { note: "Give a name and choose a synth." };
       const patch = sent.patch === undefined ? undefined : listed.get(sent.patch);
       if (sent.patch !== undefined && !patch) return { note: "Choose one of your patches." };
-      choice = { title, synth, ...(patch && { target: { id: patch.id, title: patch.title, replace: sent.replace === true } }) };
+      choice = { title, synth, ...(patch && { target: { id: patch.id, title: patch.title, replaces: sent.replace === true ? patch.seconds : null } }) };
       await store.used(synth);
       return {};
     },
