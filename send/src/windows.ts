@@ -4,6 +4,7 @@ import { closeWindowScript } from "../../shared/close-window.ts";
 import type { Desktop } from "../../shared/desktop.ts";
 import { inlineJson, serveLocalPage, type LocalPage } from "../../shared/local-page.ts";
 import { sentenceForCode } from "./sentences.ts";
+import { orderPatches, type OwnPatch } from "./patches.ts";
 import { ApiError, type Code, type Site, type Synth } from "./site.ts";
 import type { Store } from "./store.ts";
 
@@ -14,9 +15,16 @@ export interface Pages {
   logo: string;
 }
 
+export interface Target {
+  id: string;
+  title: string;
+  replace: boolean;
+}
+
 export interface Choice {
   title: string;
   synth: Synth;
+  target?: Target;
 }
 
 export interface Windows {
@@ -56,7 +64,7 @@ async function showPage({ pages, site, show, version, localAddress, desktop }: W
   }
 }
 
-type MainRequest = { mode: "send"; title: string } | { mode: "connect"; notice: string };
+type MainRequest = { mode: "send"; title: string; clipName: string } | { mode: "connect"; notice: string };
 
 export async function mainWindow(windows: Windows, request: MainRequest): Promise<Choice | "connected" | undefined> {
   const { site, store, desktop, localAddress } = windows;
@@ -65,6 +73,8 @@ export async function mainWindow(windows: Windows, request: MainRequest): Promis
   let code: Code | undefined;
   let verify = "";
   let choice: Choice | undefined;
+  const listed = new Map<string, OwnPatch>();
+  const clipName = request.mode === "send" ? request.clipName : "";
   const closing = new AbortController();
   const { signal } = closing;
 
@@ -108,8 +118,10 @@ export async function mainWindow(windows: Windows, request: MainRequest): Promis
       if (!code) return { state: "expired" };
       try {
         const { token, name } = await site.token(code.device_code, signal);
+        const before = await store.connection();
         await store.connect({ token, name });
         code = undefined;
+        if (before) await site.disconnect(before.token).catch((error) => console.warn("The old connection stays on the account.", String(error)));
         return { state: "connected" };
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
@@ -151,12 +163,27 @@ export async function mainWindow(windows: Windows, request: MainRequest): Promis
         ? {}
         : { note: `This computer is disconnected. PATCH SHELF did not answer, so also remove it on your account page at ${site.origin}/me.` };
     },
+    patches: (body) =>
+      signedIn(async (token) => {
+        const synth = known.get((JSON.parse(body) as { synth: string }).synth);
+        if (!synth) return { note: "Choose a synth." };
+        try {
+          const patches = orderPatches(await site.patches(synth.path, token, signal), clipName);
+          for (const patch of patches) listed.set(patch.id, patch);
+          return { patches };
+        } catch (error) {
+          if (error instanceof ApiError && error.code === "RECONNECT_NEEDED") return { reconnect: true };
+          throw error;
+        }
+      }),
     async send(body) {
-      const sent = JSON.parse(body) as { title: string; synth: string };
+      const sent = JSON.parse(body) as { title: string; synth: string; patch?: string; replace?: boolean };
       const synth = known.get(sent.synth);
       const title = cleanTitle(String(sent.title));
       if (!synth || !title) return { note: "Give a name and choose a synth." };
-      choice = { title, synth };
+      const patch = sent.patch === undefined ? undefined : listed.get(sent.patch);
+      if (sent.patch !== undefined && !patch) return { note: "Choose one of your patches." };
+      choice = { title, synth, ...(patch && { target: { id: patch.id, title: patch.title, replace: sent.replace === true } }) };
       await store.used(synth);
       return {};
     },
@@ -178,6 +205,19 @@ export async function savedWindow(windows: Windows, { title, synth, editUrl, not
   const data = { kind: "saved", title, synth, notes, qr: editUrl ? qrCode(editUrl) : "" };
   await showPage(windows, windows.pages.outcome, data, {
     browser: async () => (await windows.desktop.open(editUrl ?? windows.site.origin), {}),
+  });
+}
+
+export interface AddedView {
+  title: string;
+  synth: Synth;
+  url: string | null;
+  notes: string[];
+}
+
+export async function addedWindow(windows: Windows, { title, synth, url, notes }: AddedView): Promise<void> {
+  await showPage(windows, windows.pages.outcome, { kind: "added", title, synth, notes }, {
+    browser: async () => (await windows.desktop.open(url ?? windows.site.origin), {}),
   });
 }
 

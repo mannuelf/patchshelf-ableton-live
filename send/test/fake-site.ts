@@ -47,6 +47,10 @@ export async function fakeSite() {
     removed: [] as string[],
     patches: new Map<string, string>(),
     uploads: [] as Received[],
+    own: [] as { id: string; title: string; visibility: string; clip_seconds: number | null }[],
+    oldTokens: new Set<string>(),
+    sounds: [] as (Received & { id: string })[],
+    asked: undefined as unknown,
     replies: [] as PatchReply[],
     requests: [] as { method: string; url: string; headers: IncomingHttpHeaders }[],
     hanging: () => {},
@@ -69,6 +73,7 @@ export async function fakeSite() {
     const raw = await body(request);
     if (site.down) return json(reply, 503, {});
     if (route === "POST /api/ableton/connect") {
+      site.asked = JSON.parse(raw.toString() || "{}");
       site.codes++;
       return json(reply, 200, {
         device_code: `psad_${site.codes}`,
@@ -100,6 +105,18 @@ export async function fakeSite() {
       return json(reply, 200, {
         synths: synths().filter((synth) => (paths ? paths.split(",").includes(synth.path) : synth.name.toLowerCase().includes(words))),
       });
+    }
+    const sound = /^POST \/api\/ableton\/patches\/([\w-]+)\/clip$/.exec(route)?.[1];
+    if ((sound || route === "GET /api/ableton/patches") && site.oldTokens.has(token)) {
+      return json(reply, 403, { error: "RECONNECT_NEEDED" });
+    }
+    if (route === "GET /api/ableton/patches") return json(reply, 200, { patches: site.own });
+    if (sound) {
+      site.sounds.push({ ...parts(raw, request.headers["content-type"]!), authorization, id: sound });
+      const next = site.replies.shift();
+      if (typeof next === "object") return json(reply, next.status, { error: next.error });
+      if (next === "lost") return void request.socket.destroy();
+      return json(reply, 200, { id: sound, title: "x", url: `${site.publicOrigin}/patches/behringer/crave/${sound}#sounds` });
     }
     if (route === "POST /api/ableton/patches") {
       const upload = { ...parts(raw, request.headers["content-type"]!), authorization };

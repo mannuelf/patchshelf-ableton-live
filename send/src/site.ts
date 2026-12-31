@@ -6,6 +6,7 @@ import { URL } from "node:url";
 import { ownAddress } from "../../shared/desktop.ts";
 import { readText } from "../../shared/local-page.ts";
 import { Cancelled } from "../../src/export.ts";
+import type { OwnPatch } from "./patches.ts";
 
 export const SYNTH_LIMIT = 8;
 const CHUNK = 64 * 1024;
@@ -36,12 +37,15 @@ export interface Code {
   verify_url: string;
 }
 
-export interface Upload {
+export interface Sound {
   audio: Uint8Array;
-  title: string;
-  synth: string;
   seconds: number;
   requestId: string;
+}
+
+export interface Upload extends Sound {
+  title: string;
+  synth: string;
 }
 
 export interface Saved {
@@ -135,12 +139,11 @@ function read<T>({ status, headers, text }: Answer): T {
   throw new ApiError(typeof code === "string" && /^[A-Z_]{1,40}$/.test(code) ? code : `HTTP_${status}`, wait || undefined);
 }
 
-function multipart({ audio, title, synth, seconds, requestId }: Upload) {
+function multipart({ audio, seconds, requestId }: Sound, extra: Record<string, string>) {
   const boundary = `patchshelf-${randomBytes(16).toString("hex")}`;
   const field = (name: string, value: string) => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
   const head = [
-    field("title", title),
-    field("synth", synth),
+    ...Object.entries(extra).map(([name, value]) => field(name, value)),
     field("seconds", seconds.toFixed(3)),
     field("request_id", requestId),
     `--${boundary}\r\nContent-Disposition: form-data; name="audio"; filename="clip.mp3"\r\nContent-Type: audio/mpeg\r\n\r\n`,
@@ -166,11 +169,27 @@ export function siteClient(site: string, userAgent: string, limits = LIMITS) {
       );
   };
 
+  const post = (path: string, token: string, form: ReturnType<typeof multipart>, signal: AbortSignal, onSent: (share: number) => void) =>
+    call<Partial<Saved>>(path, {
+      method: "POST",
+      token,
+      ...form,
+      signal,
+      onSent,
+      timeout: limits.uploadIdle,
+      total: limits.uploadTotal,
+    });
+
   return {
     origin,
     own,
     async connect(signal?: AbortSignal): Promise<Code> {
-      const answer = await call<Partial<Code>>("/api/ableton/connect", { method: "POST", signal });
+      const answer = await call<Partial<Code>>("/api/ableton/connect", {
+        method: "POST",
+        type: "application/json",
+        body: Buffer.from(JSON.stringify({ add_sound: true })),
+        signal,
+      });
       const { device_code, user_code, verify_url } = answer;
       if (typeof device_code !== "string" || typeof user_code !== "string") throw new ApiError("BAD_ANSWER");
       return {
@@ -199,18 +218,26 @@ export function siteClient(site: string, userAgent: string, limits = LIMITS) {
     search: (words: string, token: string, signal?: AbortSignal) => synths(`q=${encodeURIComponent(words.slice(0, 80))}`, token, signal),
     lookUp: (paths: string[], token: string, signal?: AbortSignal) =>
       synths(`paths=${paths.map(encodeURIComponent).join(",")}`, token, signal),
-    async upload(token: string, upload: Upload, signal: AbortSignal, onSent: (share: number) => void): Promise<Saved> {
-      const saved = await call<Partial<Saved>>("/api/ableton/patches", {
-        method: "POST",
-        token,
-        ...multipart(upload),
-        signal,
-        onSent,
-        timeout: limits.uploadIdle,
-        total: limits.uploadTotal,
+    async patches(synth: string, token: string, signal?: AbortSignal): Promise<OwnPatch[]> {
+      const answer = await call<{ patches?: unknown }>(`/api/ableton/patches?synth=${encodeURIComponent(synth)}`, { token, signal });
+      if (!Array.isArray(answer.patches)) throw new ApiError("BAD_ANSWER");
+      return answer.patches.flatMap((entry) => {
+        const { id, title, visibility, clip_seconds } = (entry ?? {}) as Record<string, unknown>;
+        if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id) || typeof title !== "string") return [];
+        return [{ id, title, public: visibility === "public", seconds: typeof clip_seconds === "number" ? clip_seconds : null }];
       });
+    },
+    async upload(token: string, upload: Upload, signal: AbortSignal, onSent: (share: number) => void): Promise<Saved> {
+      const form = multipart(upload, { title: upload.title, synth: upload.synth });
+      const saved = await post("/api/ableton/patches", token, form, signal, onSent);
       if (typeof saved.id !== "string") throw new ApiError("BAD_ANSWER");
       return saved as Saved;
+    },
+    async addSound(token: string, id: string, sound: Sound, replace: boolean, signal: AbortSignal, onSent: (share: number) => void) {
+      const form = multipart(sound, replace ? { replace: "true" } : {});
+      const saved = await post(`/api/ableton/patches/${encodeURIComponent(id)}/clip`, token, form, signal, onSent);
+      if (typeof saved.id !== "string") throw new ApiError("BAD_ANSWER");
+      return saved as Pick<Saved, "id" | "url">;
     },
   };
 }

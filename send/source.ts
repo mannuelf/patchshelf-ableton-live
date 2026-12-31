@@ -34,6 +34,7 @@ const INCLUDED = [
   "send/test/fake-page.ts",
   "send/test/fake-site.ts",
   "send/test/local-page.test.ts",
+  "send/test/patches.test.ts",
   "send/test/platform.test.ts",
   "send/test/site.test.ts",
   "send/test/windows.test.ts",

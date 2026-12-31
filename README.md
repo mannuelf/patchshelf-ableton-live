@@ -1,6 +1,6 @@
 # PATCH SHELF for Ableton Live
 
-Right-click a clip and click **PATCH SHELF > Send clip…**. The extension makes an MP3 of the sound and creates a new, private patch with that sound on your [PATCH SHELF](https://patchshelf.com) profile. Then it shows a QR code. Scan it with your phone and copy the knob positions beside the synth.
+Right-click a clip and click **PATCH SHELF > Send clip…**. The extension makes an MP3 of the sound and creates a new, private patch with that sound on your [PATCH SHELF](https://patchshelf.com) profile. Then it shows a QR code. Scan it with your phone and copy the knob positions beside the synth. You can also add the sound to a patch that you already have.
 
 <img src="docs/patch-open.png" alt="Ableton Live with the Saved window and its QR code, and beside it the new patch open on PATCH SHELF.">
 
@@ -43,6 +43,7 @@ In Live, open Settings, then Extensions. Turn off Developer Mode. Drop the `.abl
 | The rendered sound, before track effects | Live's temporary folder | Memory, then the file is deleted | When you send |
 | MP3 (192 kbit/s) | The extension | Your storage folder, then patchshelf.com. Deleted from your computer after a successful send; else after 30 days at the next use | When you send |
 | Title, synth, length, request id | The window | patchshelf.com | When you send |
+| Title, visibility and sound length of your patches of the chosen synth | patchshelf.com | Memory only, shown in the window | After you choose the synth |
 | Connection key and account name | patchshelf.com | `connection.json` in your storage folder. The key goes only to patchshelf.com | When you connect, and with each request |
 | Last 5 synths | patchshelf.com | `recent-synths.json` in your storage folder | When you send |
 | Words that you type in the synth search | The window | patchshelf.com, in the request address | While you type |
@@ -80,7 +81,7 @@ Do not commit that change of `package.json`. The tests that need the SDK are not
 - A sound must be 10 to 120 seconds long. A shorter loop repeats. A longer sound is cut at 120 seconds.
 - The sound is the sound before the effects of the track.
 - A Session clip is copied without clip gain, transpose, detune, fades and envelopes. It leaves a few Undo steps and removes your Redo history.
-- The extension only makes new, private patches. The limits of your plan apply.
+- A new patch is private. You can also add or replace the sound of a synth patch of your own; if it is public, everybody can hear the sound. The limits of your plan apply.
 - A proxy server is not supported.
 
 ## Windows is not tested

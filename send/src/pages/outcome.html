@@ -14,6 +14,7 @@ __STYLE__
 #saved .synth{align-self:stretch;justify-content:center}
 #saved .synth div{min-width:0;overflow-wrap:anywhere}
 #patch{font-weight:650}
+#added-text{overflow-wrap:anywhere}
 details{align-self:stretch;text-align:left}
 details ul{padding-left:18px}
 .path{user-select:all;-webkit-user-select:all;background:var(--box);border-radius:6px;padding:6px 8px;word-break:break-all;font-size:12px}
@@ -35,6 +36,15 @@ details ul{padding-left:18px}
   <p class="muted">Scan it with your phone and copy the knob positions beside the synth. Until then the patch says that its settings are not filled in. The patch is private.</p>
   <p id="status" class="muted" role="status"></p>
   <details id="about" class="muted" hidden><summary>About this export</summary><ul id="notes"></ul></details>
+</main>
+<main id="added" class="center" hidden>
+  <div class="synth">
+    <span class="picture" id="added-picture"></span>
+    <p id="added-synth" class="muted"></p>
+  </div>
+  <h2 id="added-text" role="status"></h2>
+  <p id="added-status" class="muted" role="status"></p>
+  <details id="added-about" class="muted" hidden><summary>About this export</summary><ul id="added-notes"></ul></details>
 </main>
 <main id="failed" hidden>
   <p id="sentence" role="alert"></p>
@@ -62,27 +72,41 @@ $("local").hidden = !data.localTest;
 $("version").textContent = data.version;
 $("reveal").textContent = data.revealLabel;
 $("close").addEventListener("click", () => closeWindow("close"));
-if (data.kind === "saved") {
+function picture(box) {
+  if (!data.synth.thumb) return;
+  const image = document.createElement("img");
+  image.alt = "";
+  image.addEventListener("error", () => image.remove());
+  image.src = data.synth.thumb;
+  $(box).append(image);
+}
+function notes(about, list) {
+  $(about).hidden = !data.notes.length;
+  $(list).append(...data.notes.map((note) => Object.assign(document.createElement("li"), { textContent: note })));
+}
+function browser(status, sentence) {
+  $("browser").hidden = false;
+  $("browser").addEventListener("click", () => ask("browser").catch(() => { $(status).textContent = sentence; }));
+  $("browser").focus();
+}
+if (data.kind === "added") {
+  $("added").hidden = false;
+  $("heading").textContent = "Saved";
+  $("added-text").textContent = "Sound added to " + data.title;
+  $("added-synth").textContent = data.synth.name;
+  picture("added-picture");
+  notes("added-about", "added-notes");
+  browser("added-status", "The browser did not open. Open the patch on patchshelf.com.");
+} else if (data.kind === "saved") {
   $("saved").hidden = false;
   $("heading").textContent = "Saved";
   $("patch").textContent = data.title;
   $("synth").textContent = data.synth.name;
-  if (data.synth.thumb) {
-    const image = document.createElement("img");
-    image.alt = "";
-    image.addEventListener("error", () => image.remove());
-    image.src = data.synth.thumb;
-    $("picture").append(image);
-  }
+  picture("picture");
   $("qr").innerHTML = data.qr;
   $("qr").hidden = !data.qr;
-  $("about").hidden = !data.notes.length;
-  $("notes").append(...data.notes.map((note) => Object.assign(document.createElement("li"), { textContent: note })));
-  $("browser").hidden = false;
-  $("browser").addEventListener("click", () =>
-    ask("browser").catch(() => { $("status").textContent = "The browser did not open. Scan the code with your phone."; }),
-  );
-  $("browser").focus();
+  notes("about", "notes");
+  browser("status", "The browser did not open. Scan the code with your phone.");
 } else {
   $("failed").hidden = false;
   $("heading").textContent = data.heading;

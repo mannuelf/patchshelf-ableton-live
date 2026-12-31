@@ -38,7 +38,7 @@ test("a closed window stops its open requests and stores no late key", async (t)
     show: (url) => windows.dialog(url),
   };
 
-  assert.equal(await mainWindow(context, { mode: "send", title: "x" }), undefined);
+  assert.equal(await mainWindow(context, { mode: "send", title: "x", clipName: "" }), undefined);
   assert.equal(await pending, "cut off");
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(site.openSockets(), 0);

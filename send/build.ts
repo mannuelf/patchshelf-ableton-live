@@ -7,7 +7,7 @@ import * as esbuild from "esbuild";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
 const local = process.argv.includes("--local");
-const site = local ? "http://localhost:3074" : "https://patchshelf.com";
+const site = local ? "http://localhost:3086" : "https://patchshelf.com";
 const manifest = JSON.parse(readFileSync(path.join(here, "manifest.json"), "utf8")) as { name: string; version: string; entry: string };
 if (local) manifest.name += " LOCAL TEST";
 const out = path.join(here, "build", local ? "local" : "live");
